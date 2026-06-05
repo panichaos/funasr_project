@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FunASR 实时会议记录</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+            background: #f0f2f5;
+            min-height: 100vh;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px 40px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+
+        .header h1 {
+            font-size: 24px;
+            margin-bottom: 5px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+            display: grid;
+            grid-template-columns: 300px 1fr;
+            gap: 20px;
+        }
+
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+
+        .card h3 {
+            font-size: 16px;
+            margin-bottom: 15px;
+            color: #333;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .card h3 .icon {
+            font-size: 20px;
+        }
+
+        .record-btn {
+            width: 100%;
+            padding: 16px;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+        }
+
+        .record-btn.start {
+            background: #52c41a;
+            color: white;
+        }
+
+        .record-btn.start:hover {
+            background: #73d13d;
+        }
+
+        .record-btn.stop {
+            background: #ff4d4f;
+            color: white;
+        }
+
+        .record-btn.stop:hover {
+            background: #ff7875;
+        }
+
+        .record-btn:disabled {
+            background: #d9d9d9;
+            cursor: not-allowed;
+        }
+
+        .pulse {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: white;
+            animation: pulse 1s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); opacity: 0.8; }
+            50% { transform: scale(1.1); opacity: 1; }
+            100% { transform: scale(0.95); opacity: 0.8; }
+        }
+
+        .volume-meter {
+            width: 100%;
+            height: 8px;
+            background: #f0f0f0;
+            border-radius: 4px;
+            overflow: hidden;
+            margin: 10px 0;
+        }
+
+        .volume-bar {
+            height: 100%;
+            width: 0%;
+            background: linear-gradient(90deg, #52c41a, #fadb14, #ff4d4f);
+            border-radius: 4px;
+            transition: width 0.1s ease;
+        }
+
+        .status-text {
+            text-align: center;
+            font-size: 14px;
+            color: #666;
+            margin-top: 10px;
+        }
+
+        .option-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 0;
+            border-bottom: 1px solid #f0f0f0;
+        }
+
+        .option-item:last-child {
+            border-bottom: none;
+        }
+
+        .option-item label {
+            font-size: 14px;
+            color: #333;
+        }
+
+        .option-item select,
+        .option-item input[type="checkbox"] {
+            padding: 6px 10px;
+            border: 1px solid #d9d9d9;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+
+        .main-content {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
+        .transcript-area {
+            min-height: 500px;
+            max-height: 70vh;
+            overflow-y: auto;
+        }
+
+        .transcript-item {
+            padding: 15px;
+            margin-bottom: 10px;
+            background: #f8f9fa;
+            border-radius: 8px;
+            border-left: 4px solid #667eea;
+            animation: slideIn 0.3s ease;
+        }
+
+        @keyframes slideIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .transcript-meta {
+            display: flex;
+            gap: 15px;
+            margin-bottom: 8px;
+            font-size: 13px;
+            color: #666;
+        }
+
+        .transcript-meta .time {
+            color: #1890ff;
+            font-weight: 500;
+        }
+
+        .transcript-meta .speaker {
+            color: #52c41a;
+            font-weight: 500;
+        }
+
+        .transcript-meta .language {
+            color: #fa8c16;
+            font-weight: 500;
+        }
+
+        .transcript-meta .emotion {
+            color: #eb2f96;
+            font-weight: 500;
+        }
+
+        .transcript-text {
+            font-size: 15px;
+            line-height: 1.6;
+            color: #333;
+        }
+
+        .transcript-placeholder {
+            text-align: center;
+            color: #999;
+            padding: 60px 20px;
+        }
+
+        .transcript-placeholder .icon {
+            font-size: 48px;
+            margin-bottom: 15px;
+        }
+
+        .toolbar {
+            display: flex;
+            gap: 10px;
+            justify-content: flex-end;
+        }
+
+        .toolbar button {
+            padding: 8px 16px;
+            border: 1px solid #d9d9d9;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+
+        .toolbar button:hover {
+            border-color: #667eea;
+            color: #667eea;
+        }
+
+        .toolbar button.primary {
+            background: #667eea;
+            color: white;
+            border-color: #667eea;
+        }
+
+        .toolbar button.primary:hover {
+            background: #764ba2;
+        }
+
+        .stats {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .stat-item {
+            text-align: center;
+            padding: 10px;
+            background: #f0f2f5;
+            border-radius: 8px;
+        }
+
+        .stat-item .value {
+            font-size: 24px;
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .stat-item .label {
+            font-size: 12px;
+            color: #666;
+            margin-top: 4px;
+        }
+
+        .export-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.5);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .export-modal.show {
+            display: flex;
+        }
+
+        .export-content {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            max-width: 600px;
+            width: 90%;
+            max-height: 80vh;
+            overflow-y: auto;
+        }
+
+        .export-content h3 {
+            margin-bottom: 20px;
+        }
+
+        .export-textarea {
+            width: 100%;
+            min-height: 300px;
+            padding: 15px;
+            border: 1px solid #d9d9d9;
+            border-radius: 8px;
+            font-family: monospace;
+            font-size: 14px;
+            resize: vertical;
+        }
+
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+        }
+
+        .empty-state .icon {
+            font-size: 64px;
+            margin-bottom: 20px;
+        }
+
+        .empty-state h3 {
+            color: #333;
+            margin-bottom: 10px;
+        }
+
+        .empty-state p {
+            color: #999;
+        }
+
+        .recognizing-indicator {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            background: #52c41a;
+            border-radius: 50%;
+            animation: blink 1s infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>🎙️ FunASR 实时会议记录</h1>
+        <p>基于 SenseVoice 的实时语音识别，支持多语言、情感识别、说话人分离</p>
+    </div>
+
+    <div class="container">
+        <div class="sidebar">
+            <div class="card">
+                <h3><span class="icon">🔴</span> 录音控制</h3>
+                <button class="record-btn start" id="recordBtn">
+                    <span>开始录音</span>
+                </button>
+                <div class="volume-meter">
+                    <div class="volume-bar" id="volumeBar"></div>
+                </div>
+                <div class="status-text" id="statusText">点击开始录音</div>
+            </div>
+
+            <div class="card">
+                <h3><span class="icon">📁</span> 上传视频</h3>
+                <p style="font-size: 13px; color: #666; margin-bottom: 10px;">上传已有视频文件进行识别</p>
+                <input type="file" id="videoFileInput" accept="video/*" style="display: none;" onchange="handleVideoUpload(this)">
+                <button class="record-btn start" style="background: #667eea;" onclick="document.getElementById('videoFileInput').click()">
+                    <span>选择视频文件</span>
+                </button>
+                <p style="font-size: 12px; color: #999; margin-top: 8px; text-align: center;">支持 MP4, AVI, MOV, MKV</p>
+                <div id="videoUploadStatus" style="margin-top: 10px; font-size: 13px; color: #666;"></div>
+            </div>
+
+            <div class="card">
+                <h3><span class="icon">⚙️</span> 设置</h3>
+                <div class="option-item">
+                    <label>语言模式</label>
+                    <select id="languageMode">
+                        <option value="auto">自动检测</option>
+                        <option value="zh">中文</option>
+                        <option value="en">英文</option>
+                        <option value="ja">日文</option>
+                    </select>
+                </div>
+                <div class="option-item">
+                    <label>自动语言检测</label>
+                    <input type="checkbox" id="autoDetect" checked>
+                </div>
+                <div class="option-item">
+                    <label>情感识别</label>
+                    <input type="checkbox" id="emotionDetect">
+                </div>
+                <div class="option-item">
+                    <label>声学事件检测</label>
+                    <input type="checkbox" id="acousticDetect">
+                </div>
+                <div class="option-item">
+                    <label>静音阈值 (秒)</label>
+                    <select id="silenceThreshold">
+                        <option value="1.5">1.5</option>
+                        <option value="2.0" selected>2.0</option>
+                        <option value="3.0">3.0</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="card">
+                <h3><span class="icon">📊</span> 统计</h3>
+                <div class="stats">
+                    <div class="stat-item">
+                        <div class="value" id="statSegments">0</div>
+                        <div class="label">句子数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="value" id="statWords">0</div>
+                        <div class="label">总字数</div>
+                    </div>
+                    <div class="stat-item">
+                        <div class="value" id="statDuration">0s</div>
+                        <div class="label">录音时长</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="card">
+                <div class="toolbar">
+                    <button onclick="clearTranscript()">清空</button>
+                    <button onclick="exportText()">导出文本</button>
+                    <button onclick="exportSRT()">导出字幕</button>
+                    <button class="primary" onclick="exportJSON()">导出 JSON</button>
+                </div>
+            </div>
+
+            <div class="card transcript-area" id="transcriptArea">
+                <div class="empty-state" id="emptyState">
+                    <div class="icon">🎙️</div>
+                    <h3>开始录音</h3>
+                    <p>点击左侧「开始录音」按钮，开始实时会议记录</p>
+                </div>
+                <div id="transcriptList"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="export-modal" id="exportModal">
+        <div class="export-content">
+            <h3 id="exportTitle">导出</h3>
+            <textarea class="export-textarea" id="exportTextarea" readonly></textarea>
+            <div style="margin-top: 15px; text-align: right;">
+                <button onclick="closeExport()" style="padding: 8px 20px; margin-right: 10px; border: 1px solid #d9d9d9; background: white; border-radius: 6px; cursor: pointer;">关闭</button>
+                <button onclick="downloadExport()" class="primary" style="padding: 8px 20px; border: none; background: #667eea; color: white; border-radius: 6px; cursor: pointer;">下载</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ==================== WAV 编码器 ====================
+        class WavEncoder {
+            constructor() {
+                this.sampleRate = 16000;
+                this.numChannels = 1;
+                this.bitsPerSample = 16;
+                this.buffer = [];
+            }
+
+            writeString(view, offset, string) {
+                for (let i = 0; i < string.length; i++) {
+                    view.setUint8(offset + i, string.charCodeAt(i));
+                }
+            }
+
+            addBuffer(audioBuffer) {
+                this.buffer.push(audioBuffer);
+            }
+
+            encode() {
+                // 合并所有 buffer
+                let totalLength = 0;
+                for (const buf of this.buffer) {
+                    totalLength += buf.length;
+                }
+
+                const merged = new Float32Array(totalLength);
+                let offset = 0;
+                for (const buf of this.buffer) {
+                    merged.set(buf, offset);
+                    offset += buf.length;
+                }
+
+                // 转换为 16-bit PCM
+                const samples = new Int16Array(merged.length);
+                for (let i = 0; i < merged.length; i++) {
+                    const s = Math.max(-1, Math.min(1, merged[i]));
+                    samples[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                }
+
+                // 创建 WAV 文件
+                const wavBuffer = new ArrayBuffer(44 + samples.length * 2);
+                const view = new DataView(wavBuffer);
+
+                // RIFF chunk
+                this.writeString(view, 0, 'RIFF');
+                view.setUint32(4, 36 + samples.length * 2, true);
+                this.writeString(view, 8, 'WAVE');
+
+                // fmt chunk
+                this.writeString(view, 12, 'fmt ');
+                view.setUint32(16, 16, true);
+                view.setUint16(20, 1, true); // PCM
+                view.setUint16(22, this.numChannels, true);
+                view.setUint32(24, this.sampleRate, true);
+                view.setUint32(28, this.sampleRate * this.numChannels * this.bitsPerSample / 8, true);
+                view.setUint16(32, this.numChannels * this.bitsPerSample / 8, true);
+                view.setUint16(34, this.bitsPerSample, true);
+
+                // data chunk
+                this.writeString(view, 36, 'data');
+                view.setUint32(40, samples.length * 2, true);
+
+                // PCM data
+                const pcmData = new Int16Array(wavBuffer, 44, samples.length);
+                pcmData.set(samples);
+
+                return new Blob([wavBuffer], { type: 'audio/wav' });
+            }
+        }
+
+        // ==================== 全局状态 ====================
+        let isRecording = false;
+        let audioContext = null;
+        let analyser = null;
+        let scriptProcessor = null;
+        let mediaStream = null;
+        let audioBuffers = [];
+        let transcriptData = [];
+        let startTime = null;
+        let volumeInterval = null;
+        let silenceTimer = null;
+        let segmentCount = 0;
+        let totalWords = 0;
+        let isProcessing = false;
+        let recordingStartTime = null;
+
+        const recordBtn = document.getElementById('recordBtn');
+        const volumeBar = document.getElementById('volumeBar');
+        const statusText = document.getElementById('statusText');
+        const transcriptArea = document.getElementById('transcriptArea');
+        const emptyState = document.getElementById('emptyState');
+        const transcriptList = document.getElementById('transcriptList');
+
+        // ==================== 录音控制 ====================
+        recordBtn.addEventListener('click', toggleRecording);
+
+        async function toggleRecording() {
+            if (isRecording) {
+                stopRecording();
+            } else {
+                await startRecording();
+            }
+        }
+
+        async function startRecording() {
+            try {
+                // 获取麦克风权限
+                mediaStream = await navigator.mediaDevices.getUserMedia({
+                    audio: {
+                        sampleRate: 16000,
+                        channelCount: 1,
+                        echoCancellation: true,
+                        noiseSuppression: true
+                    }
+                });
+
+                // 创建 AudioContext
+                audioContext = new (window.AudioContext || window.webkitAudioContext)({
+                    sampleRate: 16000
+                });
+
+                analyser = audioContext.createAnalyser();
+                analyser.fftSize = 256;
+
+                const source = audioContext.createMediaStreamSource(mediaStream);
+                source.connect(analyser);
+
+                // 创建 ScriptProcessor 录制原始音频
+                scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+                audioBuffers = [];
+
+                scriptProcessor.onaudioprocess = (event) => {
+                    const inputData = event.inputBuffer.getChannelData(0);
+                    const buffer = new Float32Array(inputData);
+                    audioBuffers.push(new Float32Array(buffer));
+                };
+
+                source.connect(scriptProcessor);
+                scriptProcessor.connect(audioContext.destination);
+
+                // 开始音量检测
+                volumeInterval = setInterval(updateVolume, 50);
+
+                // 更新UI
+                isRecording = true;
+                recordingStartTime = Date.now();
+                recordBtn.className = 'record-btn stop';
+                recordBtn.innerHTML = '<div class="pulse"></div><span>停止录音</span>';
+                statusText.textContent = '正在录音...';
+                emptyState.style.display = 'none';
+
+            } catch (error) {
+                console.error('录音失败:', error);
+                statusText.textContent = '录音失败: ' + error.message;
+            }
+        }
+
+        function stopRecording() {
+            isRecording = false;
+
+            // 发送最后一段音频
+            sendCurrentAudio();
+
+            if (scriptProcessor) {
+                scriptProcessor.disconnect();
+                scriptProcessor = null;
+            }
+
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null;
+            }
+
+            if (audioContext) {
+                audioContext.close();
+                audioContext = null;
+            }
+
+            clearInterval(volumeInterval);
+            clearTimeout(silenceTimer);
+
+            volumeBar.style.width = '0%';
+            recordBtn.className = 'record-btn start';
+            recordBtn.innerHTML = '<span>开始录音</span>';
+            statusText.textContent = '录音已停止';
+        }
+
+        // ==================== 音频处理 ====================
+        function sendCurrentAudio() {
+            if (audioBuffers.length === 0 || isProcessing) return;
+
+            isProcessing = true;
+            statusText.innerHTML = '<span class="recognizing-indicator"></span>正在识别...';
+
+            // 编码为 WAV
+            const encoder = new WavEncoder();
+            for (const buf of audioBuffers) {
+                encoder.addBuffer(buf);
+            }
+            const wavBlob = encoder.encode();
+            audioBuffers = []; // 清空缓冲区
+
+            // 发送识别请求
+            sendAudioForRecognition(wavBlob);
+        }
+
+        async function sendAudioForRecognition(audioBlob) {
+            const formData = new FormData();
+            formData.append('file', audioBlob, 'recording.wav');
+            formData.append('language', document.getElementById('languageMode').value);
+            formData.append('auto_detect_language', document.getElementById('autoDetect').checked);
+            formData.append('enable_emotion', document.getElementById('emotionDetect').checked);
+            formData.append('enable_acoustic_events', document.getElementById('acousticDetect').checked);
+            formData.append('enable_timestamp', true);
+
+            try {
+                const response = await fetch('/api/recognize/file', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (response.ok && data.success) {
+                    addTranscriptItem(data);
+                    statusText.textContent = '识别完成';
+                } else {
+                    // 处理错误响应
+                    const errorMsg = data.message || data.detail || '未知错误';
+                    statusText.textContent = '识别失败: ' + errorMsg;
+                    console.error('识别失败:', data);
+                }
+            } catch (error) {
+                console.error('识别请求失败:', error);
+                statusText.textContent = '识别请求失败: ' + error.message;
+            } finally {
+                isProcessing = false;
+            }
+        }
+
+        // ==================== 音量检测 & 自动分段 ====================
+        function updateVolume() {
+            if (!analyser) return;
+
+            const dataArray = new Uint8Array(analyser.frequencyBinCount);
+            analyser.getByteFrequencyData(dataArray);
+
+            let sum = 0;
+            for (let i = 0; i < dataArray.length; i++) {
+                sum += dataArray[i];
+            }
+            const average = sum / dataArray.length;
+            const volumePercent = Math.min((average / 128) * 100, 100);
+
+            volumeBar.style.width = volumePercent + '%';
+
+            // 检测静音，自动分段
+            const silenceThreshold = parseFloat(document.getElementById('silenceThreshold').value) * 1000;
+
+            if (volumePercent < 5) {
+                if (!silenceTimer) {
+                    silenceTimer = setTimeout(() => {
+                        // 静音超过阈值，发送当前音频
+                        sendCurrentAudio();
+                        silenceTimer = null;
+                    }, silenceThreshold);
+                }
+            } else {
+                clearTimeout(silenceTimer);
+                silenceTimer = null;
+            }
+        }
+
+        // ==================== 转写显示 ====================
+        function addTranscriptItem(data) {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+
+            const item = {
+                time: timeStr,
+                text: data.text,
+                language: data.detected_language || data.language,
+                speaker: data.speaker_id || '发言人',
+                emotion: data.emotion,
+                acousticEvents: data.acoustic_events,
+                confidence: data.confidence
+            };
+
+            transcriptData.push(item);
+
+            // 更新统计
+            segmentCount++;
+            totalWords += data.text ? data.text.length : 0;
+            document.getElementById('statSegments').textContent = segmentCount;
+            document.getElementById('statWords').textContent = totalWords;
+
+            const div = document.createElement('div');
+            div.className = 'transcript-item';
+
+            let metaHtml = `<div class="transcript-meta">`;
+            metaHtml += `<span class="time">⏱️ ${item.time}</span>`;
+            if (item.speaker) metaHtml += `<span class="speaker">👤 ${item.speaker}</span>`;
+            if (item.language) metaHtml += `<span class="language">🌐 ${item.language}</span>`;
+            if (item.emotion) metaHtml += `<span class="emotion">😊 ${item.emotion}</span>`;
+            if (item.acousticEvents && item.acousticEvents.length > 0) {
+                metaHtml += `<span class="emotion">🔊 ${item.acousticEvents.join(', ')}</span>`;
+            }
+            metaHtml += `</div>`;
+
+            div.innerHTML = metaHtml + `<div class="transcript-text">${item.text}</div>`;
+
+            transcriptList.appendChild(div);
+            transcriptArea.scrollTop = transcriptArea.scrollHeight;
+        }
+
+        // ==================== 工具函数 ====================
+        function clearTranscript() {
+            transcriptData = [];
+            transcriptList.innerHTML = '';
+            segmentCount = 0;
+            totalWords = 0;
+            document.getElementById('statSegments').textContent = '0';
+            document.getElementById('statWords').textContent = '0';
+            document.getElementById('statDuration').textContent = '0s';
+            emptyState.style.display = 'block';
+        }
+
+        // ==================== 导出功能 ====================
+        function showExportModal(title, content) {
+            document.getElementById('exportTitle').textContent = title;
+            document.getElementById('exportTextarea').value = content;
+            document.getElementById('exportModal').classList.add('show');
+        }
+
+        function closeExport() {
+            document.getElementById('exportModal').classList.remove('show');
+        }
+
+        function downloadExport() {
+            const content = document.getElementById('exportTextarea').value;
+            const blob = new Blob([content], { type: 'text/plain' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'meeting_record_' + new Date().toISOString().slice(0, 10) + '.txt';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function exportText() {
+            let text = '会议记录\n';
+            text += '========\n\n';
+            transcriptData.forEach((item) => {
+                text += `[${item.time}] ${item.speaker}: ${item.text}\n`;
+            });
+            showExportModal('导出文本', text);
+        }
+
+        function exportSRT() {
+            let srt = '';
+            transcriptData.forEach((item, index) => {
+                srt += `${index + 1}\n`;
+                srt += `00:00:00,000 --> 00:00:05,000\n`;
+                srt += `${item.text}\n\n`;
+            });
+            showExportModal('导出字幕 (SRT)', srt);
+        }
+
+        function exportJSON() {
+            const json = {
+                meeting: '会议记录',
+                date: new Date().toISOString(),
+                totalSegments: segmentCount,
+                totalWords: totalWords,
+                transcripts: transcriptData
+            };
+            showExportModal('导出 JSON', JSON.stringify(json, null, 2));
+        }
+
+        // ==================== 视频上传处理 ====================
+        async function handleVideoUpload(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const statusDiv = document.getElementById('videoUploadStatus');
+            statusDiv.textContent = '正在上传: ' + file.name;
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('language', document.getElementById('languageMode').value);
+            formData.append('auto_detect_language', document.getElementById('autoDetect').checked);
+            formData.append('enable_emotion', document.getElementById('emotionDetect').checked);
+            formData.append('enable_acoustic_events', document.getElementById('acousticDetect').checked);
+            formData.append('enable_timestamp', true);
+
+            emptyState.style.display = 'none';
+
+            try {
+                statusDiv.innerHTML = '<span class="recognizing-indicator"></span>正在识别视频...';
+
+                const response = await fetch('/api/recognize/file', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    addTranscriptItem(data);
+                    statusDiv.textContent = '识别完成: ' + file.name;
+                } else {
+                    statusDiv.textContent = '识别失败: ' + data.message;
+                }
+            } catch (error) {
+                console.error('视频上传识别失败:', error);
+                statusDiv.textContent = '上传失败: ' + error.message;
+            }
+
+            input.value = '';
+        }
+
+        // ==================== 更新录音时长 ====================
+        setInterval(() => {
+            if (isRecording && recordingStartTime) {
+                const duration = Math.floor((Date.now() - recordingStartTime) / 1000);
+                const minutes = Math.floor(duration / 60);
+                const seconds = duration % 60;
+                document.getElementById('statDuration').textContent = `${minutes}m ${seconds}s`;
+            }
+        }, 1000);
+    </script>
+</body>
+</html>

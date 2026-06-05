@@ -1,0 +1,93 @@
+# FunASR 项目配置文件
+
+# 模型配置 - 使用 ModelScope 完整路径格式 (namespace/name)
+models:
+  # SenseVoiceSmall 多语言模型 (支持 ASR + LID + SER + AED)
+  sensevoice:
+    model_id: "iic/SenseVoiceSmall"
+    model_revision: "master"
+    description: "SenseVoiceSmall 多语言语音识别模型"
+    features:
+      - asr        # 语音识别
+      - lid        # 语言识别
+      - ser        # 情感识别
+      - aed        # 声学事件检测
+
+  # 说话人分离 (CAM++)
+  sv:
+    model_id: "iic/speech_campplus_sv_zh-cn_16k-common"
+    model_revision: "v2.0.4"
+    description: "说话人分离模型"
+    clustering_threshold: 0.75
+    min_segment_len: 0.2
+
+  # 备用/回退模型配置：当 SenseVoiceSmall 不可用时可启用
+  # zh_asr:
+  #   model_id: "paraformer-zh"
+  #   model_revision: "v2.0.4"
+  #   description: "中文语音识别模型"
+  # en_asr:
+  #   model_id: "paraformer-en"
+  #   model_revision: "v2.0.4"
+  #   description: "英文语音识别模型"
+  # ja_asr:
+  #   model_id: "paraformer-ja"
+  #   model_revision: "v2.0.4"
+  #   description: "日语语音识别模型"
+  # multilingual:
+  #   model_id: "paraformer-zh"
+  #   model_revision: "v2.0.4"
+  #   description: "多语言语音识别模型"
+  # vad:
+  #   model_id: "fsmn-vad"
+  #   model_revision: "v2.0.4"
+  #   description: "语音活动检测模型"
+  # punc:
+  #   model_id: "punc-zh"
+  #   model_revision: "v2.0.4"
+  #   description: "标点符号恢复模型"
+
+# 音频配置
+audio:
+  sample_rate: 16000
+  chunk_size: 9600  # 600ms @ 16kHz
+  buffer_size: 5  # 秒
+  format: "int16"
+  channels: 1
+
+# 实时转写配置
+realtime:
+  enable_vad: true
+  enable_punc: true
+  enable_timestamp: true
+  enable_speaker: true
+  max_record_seconds: 60
+  silence_timeout: 2.0
+
+# API 服务配置
+server:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 1
+  max_file_size: 100  # MB
+  allowed_extensions: [".wav", ".mp3", ".flac", ".m4a", ".ogg", ".aac"]
+
+# 微调配置
+training:
+  output_dir: "./models/finetuned"
+  batch_size: 8
+  epochs: 10
+  learning_rate: 0.0001
+  warmup_steps: 1000
+  save_steps: 1000
+  eval_steps: 500
+  logging_steps: 100
+  fp16: false  # CPU 环境下禁用
+  gradient_accumulation_steps: 4
+
+# 日志配置
+logging:
+  level: "INFO"
+  file: "./logs/funasr.log"
+  max_bytes: 10485760
+  backup_count: 5

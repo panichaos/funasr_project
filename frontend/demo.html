@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FunASR 演示页面</title>
+    <style>
+        body { font-family: 'Microsoft YaHei', Arial, sans-serif; background: #f4f7fb; color: #333; margin: 0; padding: 0; }
+        .container { max-width: 1000px; margin: 0 auto; padding: 24px; }
+        h1 { margin-bottom: 10px; }
+        .top-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+        .badge { display: inline-block; background: #409EFF; color: white; padding: 4px 12px; border-radius: 12px; font-size: 12px; margin-left: 10px; }
+        .section { background: white; border-radius: 12px; box-shadow: 0 1px 20px rgba(0,0,0,0.05); padding: 20px; margin-top: 20px; }
+        .section h2 { margin-top: 0; }
+        .options { display: flex; flex-wrap: wrap; gap: 18px; }
+        .options label { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+        .upload-area { border: 2px dashed #d9e7ff; border-radius: 14px; padding: 40px; text-align: center; color: #6a6f77; background: #f8fbff; cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease; }
+        .upload-area:hover { border-color: #409eff; background: #eef6ff; }
+        .upload-area p { margin: 8px 0; }
+        button { background: #409EFF; color: white; border: none; padding: 14px 28px; border-radius: 8px; cursor: pointer; font-size: 16px; transition: background 0.2s ease; }
+        button:hover { background: #66b1ff; }
+        button:disabled { background: #c0c4cc; cursor: not-allowed; }
+        #status { margin-top: 14px; color: #606266; }
+        #result { min-height: 160px; margin-top: 16px; }
+        .message { color: #909399; }
+        .result-card { background: #f6f8ff; border-left: 4px solid #409eff; padding: 16px 18px; border-radius: 10px; margin-top: 16px; }
+        .result-row { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 6px; color: #606266; font-size: 14px; }
+        .segment-card { background: #ffffff; border: 1px solid #e6ecf8; border-radius: 10px; padding: 14px 16px; margin-top: 12px; }
+        .segment-card p { margin: 6px 0; }
+        .meta { background: #f0f9eb; border: 1px solid #d3e7cf; color: #67c23a; padding: 10px 14px; border-radius: 8px; margin-top: 10px; }
+        .hidden { display: none; }
+        .small-note { color: #909399; font-size: 13px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="top-bar">
+            <div>
+                <h1>FunASR 演示页面 <span class="badge">SenseVoice</span></h1>
+                <p class="small-note">默认启用时间戳、自动语言检测、说话人分离。大文件会自动分片识别。</p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>选项设置</h2>
+            <div class="options">
+                <label><input type="checkbox" id="enable_emotion"> 情感识别 (SER)</label>
+                <label><input type="checkbox" id="enable_acoustic_events"> 声学事件检测 (AED)</label>
+            </div>
+            <div class="options" style="margin-top: 16px;">
+                <label>识别语言:
+                    <select id="language" style="padding: 8px 10px; font-size: 14px; border-radius: 8px; border: 1px solid #dcdfe6; background: #fff;">
+                        <option value="auto" selected>自动检测 (SenseVoice)</option>
+                        <option value="zh">中文</option>
+                        <option value="en">英文</option>
+                        <option value="ja">日文</option>
+                        <option value="ko">韩文</option>
+                        <option value="yue">粤语</option>
+                        <option value="multilingual">多语言混合</option>
+                    </select>
+                </label>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>上传文件</h2>
+            <div class="upload-area" id="dropZone">
+                <p>点击或拖拽上传音频 / 视频 文件</p>
+                <p class="small-note">支持格式：WAV, MP3, FLAC, M4A, MP4, AVI, MOV, MKV 等</p>
+                <input type="file" id="fileInput" accept="audio/*,video/*" style="display:none">
+            </div>
+            <button id="recognizeBtn" disabled>开始识别</button>
+            <div id="status" class="message"></div>
+            <div id="result" class="result-card">
+                <p class="message">识别结果会在这里显示。</p>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const recognizeBtn = document.getElementById('recognizeBtn');
+        const resultDiv = document.getElementById('result');
+        const statusDiv = document.getElementById('status');
+        let selectedFile = null;
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (event) => {
+            selectedFile = event.target.files[0];
+            updateSelectedFile();
+        });
+
+        dropZone.addEventListener('dragover', (event) => {
+            event.preventDefault();
+            dropZone.style.borderColor = '#409EFF';
+        });
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.style.borderColor = '#d9e7ff';
+        });
+        dropZone.addEventListener('drop', (event) => {
+            event.preventDefault();
+            dropZone.style.borderColor = '#d9e7ff';
+            selectedFile = event.dataTransfer.files[0];
+            updateSelectedFile();
+        });
+
+        function updateSelectedFile() {
+            if (selectedFile) {
+                dropZone.innerHTML = `<p>已选择: ${selectedFile.name}</p>`;
+                recognizeBtn.disabled = false;
+            }
+        }
+
+        recognizeBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+            formData.append('language', document.getElementById('language').value);
+            formData.append('enable_timestamp', true);
+            formData.append('enable_speaker', true);
+            formData.append('auto_detect_language', true);
+            formData.append('enable_emotion', document.getElementById('enable_emotion').checked);
+            formData.append('enable_acoustic_events', document.getElementById('enable_acoustic_events').checked);
+
+            recognizeBtn.disabled = true;
+            statusDiv.textContent = '正在识别，请耐心等待...';
+            resultDiv.innerHTML = '<p class="message">正在处理中...</p>';
+
+            try {
+                const response = await fetch('/api/recognize/file', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await response.json();
+
+                if (!data.success) {
+                    resultDiv.innerHTML = `<p style="color: #f56c6c;">识别失败：${data.message}</p>`;
+                    return;
+                }
+
+                const segments = data.segments || [];
+                const segmentHtml = segments.map(seg => {
+                    return `
+                        <div class="segment-card">
+                            <p><strong>片段 ${seg.index}</strong></p>
+                            <p>${seg.formatted_text.replace(/\n/g, '<br>')}</p>
+                            <div class="result-row">
+                                <span>时段: ${seg.start_time.toFixed(2)}s - ${seg.end_time.toFixed(2)}s</span>
+                                ${seg.speaker_id ? `<span>说话人: ${seg.speaker_id}</span>` : ''}
+                                <span>置信度: ${(seg.confidence*100).toFixed(2)}%</span>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+
+                let senseVoiceHtml = '';
+                if (data.detected_language) {
+                    senseVoiceHtml += `<p><strong>检测到的语言:</strong> ${data.detected_language}</p>`;
+                }
+                if (data.emotion) {
+                    senseVoiceHtml += `<p><strong>情感:</strong> ${data.emotion}</p>`;
+                }
+                if (data.acoustic_events && data.acoustic_events.length > 0) {
+                    senseVoiceHtml += `<p><strong>声学事件:</strong> ${data.acoustic_events.join('，')}</p>`;
+                }
+
+                resultDiv.innerHTML = `
+                    <div class="result-card">
+                        <h3>识别结果</h3>
+                        <div class="result-row"><strong>总文本</strong></div>
+                        <p style="white-space: pre-wrap;">${data.formatted_text || data.text}</p>
+                        <div class="result-row">
+                            <span>语言: ${data.language}</span>
+                            <span>处理时间: ${data.processing_time.toFixed(2)}s</span>
+                        </div>
+                        <div class="meta">${senseVoiceHtml || '未启用情感/声学事件或无额外结果'}</div>
+                    </div>
+                    ${segmentHtml}
+                `;
+            } catch (error) {
+                resultDiv.innerHTML = `<p style="color: #f56c6c;">请求错误：${error.message}</p>`;
+            } finally {
+                recognizeBtn.disabled = false;
+                statusDiv.textContent = '';
+            }
+        });
+    </script>
+</body>
+</html>
